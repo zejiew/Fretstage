@@ -1,4 +1,6 @@
 # Fretstage 弦影工坊
+<img width="484" height="119" alt="image" src="https://github.com/user-attachments/assets/313c281f-fa11-4610-820a-517e6d31efbc" />
+
 
 演示网站:https://guitar.kudryavka.top/
 
