@@ -1,0 +1,62 @@
+@import "tailwindcss";
+
+@layer base {
+  html,
+  body,
+  #root {
+    min-height: 100%;
+    background-color: #080b11;
+    color: #f1f5f9;
+    font-family:
+      'Inter',
+      'PingFang SC',
+      'Hiragino Sans GB',
+      'Microsoft YaHei',
+      system-ui,
+      -apple-system,
+      sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+}
+
+/* Custom sleek studio scrollbars */
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+
+::-webkit-scrollbar-track {
+  background: rgba(15, 23, 42, 0.45);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.28);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(56, 189, 248, 0.5);
+}
+
+/* alphaTab live playback cursor & highlight styling */
+.alphatab-viewport .at-cursor-bar {
+  background: rgba(245, 158, 11, 0.14);
+  border-radius: 6px;
+}
+
+.alphatab-viewport .at-cursor-beat {
+  background: rgba(56, 189, 248, 0.85);
+  width: 3px !important;
+  box-shadow: 0 0 12px rgba(56, 189, 248, 0.9);
+  border-radius: 2px;
+}
+
+.alphatab-viewport .at-selection div {
+  background: rgba(56, 189, 248, 0.18);
+}
+
+.alphatab-viewport .at-highlight * {
+  fill: #38bdf8 !important;
+  stroke: #38bdf8 !important;
+}

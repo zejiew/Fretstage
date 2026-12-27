@@ -1,0 +1,4 @@
+# 本地开发时可选配置后台上传密码（如果不填，localhost 本地开发自动免密，方便测试）
+# 生产环境部署到 Cloudflare 前，强烈建议设置 ADMIN_PASSWORD Secret：
+#   cf workers secrets update ADMIN_PASSWORD
+ADMIN_PASSWORD=
