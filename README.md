@@ -1,5 +1,7 @@
 # Fretstage 弦影工坊
 
+演示网站:https://guitar.kudryavka.top/
+
 可部署在 **Cloudflare Workers** 上的可视化吉他演奏与 Live2D 联动舞台。支持在后台上传 Guitar Pro（`.gp` / `.gp3` / `.gp4` / `.gp5` / `.gpx` / `.gtp` / `.atex`）曲谱，在吉他指板上以**半透明玻璃拟态手指 + 智能左手指法把位 + 实时弦振物理**直观展示演奏指法，并与左侧 Live2D 持吉他角色联动动作。
 
 ## 核心特性
