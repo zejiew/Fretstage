@@ -4,10 +4,15 @@ import {
   STANDARD_6_TUNING,
   midiToNoteName,
 } from '../lib/musicTheory';
+import {
+  createRealisticHandAnimator,
+  renderRealisticTranslucentHand,
+  type HandGeometryHelpers,
+  type RealisticHandAnimator,
+} from '../lib/realisticHandRenderer';
 import type {
   ActiveGuitarNote,
   BeatVisualState,
-  FingerCode,
   FretLabelMode,
   GuitarStyle,
   NoteTechnique,
@@ -87,97 +92,6 @@ function computeStringY(stringIdxZeroBased: number, stringCount: number): number
   return BOARD_TOP + pad + (stringIdxZeroBased / (stringCount - 1)) * (BOARD_H - pad * 2);
 }
 
-interface FingerAnimState {
-  tipX: number;
-  tipY: number;
-  baseX: number;
-  baseY: number;
-  active: number; // 0..1 smooth pressed state
-  barreSpanY: number; // >0 when index finger lays flat for barré
-  barreTopY: number;
-  barreBottomY: number;
-}
-
-function drawRoundedFingerBone(
-  ctx: CanvasRenderingContext2D,
-  bx: number,
-  by: number,
-  tx: number,
-  ty: number,
-  baseRadius: number,
-  tipRadius: number,
-  color: string,
-  fillAlpha: number,
-  strokeAlpha: number,
-  isActive: boolean,
-) {
-  const dx = tx - bx;
-  const dy = ty - by;
-  const len = Math.hypot(dx, dy);
-  if (!Number.isFinite(len) || !Number.isFinite(bx) || !Number.isFinite(by) || len < 2) return;
-
-  const angle = Math.atan2(dy, dx);
-  ctx.save();
-  ctx.translate(bx, by);
-  ctx.rotate(angle);
-
-  // Subtle curved anatomical finger taper (knuckle -> middle joint -> rounded fingertip pad)
-  const midX = len * 0.52;
-  const midR = (baseRadius + tipRadius) * 0.52;
-
-  ctx.beginPath();
-  ctx.moveTo(0, -baseRadius);
-  ctx.quadraticCurveTo(midX, -midR * 0.96, len, -tipRadius);
-  ctx.arc(len, 0, tipRadius, -Math.PI / 2, Math.PI / 2, false);
-  ctx.quadraticCurveTo(midX, midR * 0.96, 0, baseRadius);
-  ctx.arc(0, 0, baseRadius, Math.PI / 2, -Math.PI / 2, false);
-  ctx.closePath();
-
-  // Frosted glass-hologram linear fill from palm knuckle to luminous fingertip
-  const grad = ctx.createLinearGradient(0, 0, len + tipRadius, 0);
-  grad.addColorStop(0, `rgba(226, 232, 240, ${fillAlpha * 0.52})`);
-  grad.addColorStop(0.55, `rgba(241, 245, 249, ${fillAlpha * 0.78})`);
-  grad.addColorStop(1, color);
-
-  ctx.save();
-  ctx.globalAlpha = isActive ? Math.min(0.62, fillAlpha * 1.45) : fillAlpha * 0.85;
-  ctx.fillStyle = grad;
-  ctx.fill();
-  ctx.restore();
-
-  // Translucent glass rim stroke
-  ctx.strokeStyle = color;
-  ctx.globalAlpha = strokeAlpha;
-  ctx.lineWidth = isActive ? 2.1 : 1.25;
-  if (isActive) {
-    ctx.shadowColor = color;
-    ctx.shadowBlur = 12;
-  }
-  ctx.stroke();
-
-  // Knuckle crease & joint highlight arcs for realistic finger feel
-  ctx.shadowBlur = 0;
-  ctx.strokeStyle = 'rgba(255, 255, 255, 0.34)';
-  ctx.globalAlpha = strokeAlpha * 0.7;
-  ctx.lineWidth = 1.1;
-  for (const frac of [0.34, 0.68]) {
-    const jx = len * frac;
-    const jr = baseRadius + (tipRadius - baseRadius) * frac;
-    ctx.beginPath();
-    ctx.arc(jx, 0, jr * 0.65, -0.7, 0.7);
-    ctx.stroke();
-  }
-
-  // Translucent glossy fingernail / fingertip contact cushion
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.48)';
-  ctx.globalAlpha = isActive ? strokeAlpha * 0.75 : strokeAlpha * 0.35;
-  ctx.beginPath();
-  ctx.ellipse(len - tipRadius * 0.12, 0, tipRadius * 0.64, tipRadius * 0.56, 0, 0, Math.PI * 2);
-  ctx.fill();
-
-  ctx.restore();
-}
-
 export function GuitarFretboard({
   tuning,
   beatState,
@@ -211,22 +125,30 @@ export function GuitarFretboard({
     Array<{ amp: number; phase: number; fret: number; color: string }>
   >([]);
 
-  // Smooth 60fps anatomical translucent left-hand state
-  const handAnimRef = useRef<{
-    palmX: number;
-    palmY: number;
-    fingers: Record<'1' | '2' | '3' | '4' | 'T', FingerAnimState>;
-  }>({
-    palmX: (fretCenterX(2) + fretCenterX(3)) * 0.5,
-    palmY: BOARD_BOTTOM + 52,
-    fingers: {
-      '1': { tipX: fretCenterX(1), tipY: BOARD_BOTTOM - 22, baseX: fretCenterX(1), baseY: BOARD_BOTTOM + 36, active: 0, barreSpanY: 0, barreTopY: 0, barreBottomY: 0 },
-      '2': { tipX: fretCenterX(2), tipY: BOARD_BOTTOM - 26, baseX: fretCenterX(2), baseY: BOARD_BOTTOM + 32, active: 0, barreSpanY: 0, barreTopY: 0, barreBottomY: 0 },
-      '3': { tipX: fretCenterX(3), tipY: BOARD_BOTTOM - 24, baseX: fretCenterX(3), baseY: BOARD_BOTTOM + 34, active: 0, barreSpanY: 0, barreTopY: 0, barreBottomY: 0 },
-      '4': { tipX: fretCenterX(4), tipY: BOARD_BOTTOM - 16, baseX: fretCenterX(4), baseY: BOARD_BOTTOM + 42, active: 0, barreSpanY: 0, barreTopY: 0, barreBottomY: 0 },
-      T: { tipX: fretCenterX(2), tipY: BOARD_TOP - 8, baseX: fretCenterX(2), baseY: BOARD_TOP - 28, active: 0, barreSpanY: 0, barreTopY: 0, barreBottomY: 0 },
-    },
+  // Smooth 60fps lifelike anatomical translucent left-hand state
+  const handGeomRef = useRef<HandGeometryHelpers>({
+    fretCenterX,
+    stringY: (idx) => computeStringY(idx, stringCount),
+    stringCount,
+    totalFrets: TOTAL_FRETS,
+    boardTop: BOARD_TOP,
+    boardBottom: BOARD_BOTTOM,
+    viewBoxHeight: VB_H,
   });
+  handGeomRef.current = {
+    fretCenterX,
+    stringY: (idx) => computeStringY(idx, stringCount),
+    stringCount,
+    totalFrets: TOTAL_FRETS,
+    boardTop: BOARD_TOP,
+    boardBottom: BOARD_BOTTOM,
+    viewBoxHeight: VB_H,
+  };
+
+  const handAnimRef = useRef<RealisticHandAnimator | null>(null);
+  if (!handAnimRef.current) {
+    handAnimRef.current = createRealisticHandAnimator(handGeomRef.current);
+  }
 
   useEffect(() => {
     while (vibStateRef.current.length < stringCount) {
@@ -367,245 +289,19 @@ export function GuitarFretboard({
         }
       }
 
-      // === PASS 2: Translucent Glass-Hologram Left Hand & 5 Articulated Fingers ===
-      if (showHandRef.current) {
-        const bs = beatStateRef.current;
-        const opacityMul = handOpacityRef.current;
-        const anim = handAnimRef.current;
-
-        const anchor = Math.max(1, Math.min(19, bs.handPositionFret || 1));
-        const frettedNotes = bs.notes.filter((n) => n.fret > 0);
-        const notesByFinger = new Map<FingerCode, ActiveGuitarNote[]>();
-        for (const n of frettedNotes) {
-          const list = notesByFinger.get(n.finger) ?? [];
-          list.push(n);
-          notesByFinger.set(n.finger, list);
-        }
-
-        const primaryBarre = bs.barres[0] ?? null;
-
-        // Calculate target palm anchor centered smoothly under the active 4-fret window
-        const leftBoxX = fretCenterX(anchor);
-        const rightBoxX = fretCenterX(Math.min(TOTAL_FRETS, anchor + 3));
-        const targetPalmX =
-          frettedNotes.length > 0
-            ? (leftBoxX + rightBoxX) * 0.52 +
-              (frettedNotes.reduce((sum, n) => sum + fretCenterX(n.fret), 0) /
-                frettedNotes.length -
-                (leftBoxX + rightBoxX) * 0.5) *
-                0.35
-            : (leftBoxX + rightBoxX) * 0.5;
-
-        // Raise palm slightly when fingers reach upper strings (high E / B strings)
-        const minActiveString =
-          frettedNotes.length > 0
-            ? Math.min(...frettedNotes.map((n) => n.stringNumber))
-            : stringCount;
-        const reachLift = (stringCount - minActiveString) * 3.5;
-        const targetPalmY = BOARD_BOTTOM + 56 - reachLift;
-
-        const lerpFast = Math.min(1, dt * 15);
-        const lerpPalm = Math.min(1, dt * 11);
-
-        anim.palmX += (targetPalmX - anim.palmX) * lerpPalm;
-        anim.palmY += (targetPalmY - anim.palmY) * lerpPalm;
-
-        // Subtle micro-motion during vibrato or bends
-        const vibDx = bs.hasVibrato ? Math.sin(sec * 30) * 2.6 : 0;
-        const bendDy = bs.hasBend ? -5.5 : 0;
-
-        // Switch into normalized viewBox coordinates for crisp proportional hand rendering
+      // === PASS 2: Lifelike 3-Phalanx Translucent Human Left Hand ===
+      if (showHandRef.current && handAnimRef.current) {
         ctx.save();
         ctx.scale(sx, sy);
-
-        const knuckleOffsets: Record<'1' | '2' | '3' | '4', { dx: number; dy: number; restFretOff: number; restYOff: number; rBase: number; rTip: number }> = {
-          '1': { dx: -44, dy: -16, restFretOff: 0, restYOff: -24, rBase: 11.5, rTip: 9.2 },
-          '2': { dx: -15, dy: -21, restFretOff: 1, restYOff: -30, rBase: 11.5, rTip: 9.2 },
-          '3': { dx: 15, dy: -19, restFretOff: 2, restYOff: -26, rBase: 11.0, rTip: 8.8 },
-          '4': { dx: 42, dy: -11, restFretOff: 3, restYOff: -16, rBase: 9.6, rTip: 7.8 },
-        };
-
-        // 1. Translucent Thumb peeking gracefully over the TOP edge of the fretboard
-        {
-          const thumbState = anim.fingers.T;
-          const thumbNotes = notesByFinger.get('T') ?? [];
-          const hasThumb = thumbNotes.length > 0;
-          const tNote = thumbNotes[0];
-          const tTargetX = hasThumb
-            ? fretCenterX(tNote.fret) + vibDx
-            : anim.palmX - 18;
-          const tTargetY = hasThumb
-            ? computeStringY(tNote.stringNumber - 1, stringCount) + bendDy
-            : BOARD_TOP + 6;
-          const tBaseX = tTargetX - 8;
-          const tBaseY = BOARD_TOP - 28;
-
-          thumbState.tipX += (tTargetX - thumbState.tipX) * lerpFast;
-          thumbState.tipY += (tTargetY - thumbState.tipY) * lerpFast;
-          thumbState.baseX += (tBaseX - thumbState.baseX) * lerpPalm;
-          thumbState.baseY += (tBaseY - thumbState.baseY) * lerpPalm;
-          thumbState.active += ((hasThumb ? 1 : 0) - thumbState.active) * lerpFast;
-
-          drawRoundedFingerBone(
-            ctx,
-            thumbState.baseX,
-            thumbState.baseY,
-            thumbState.tipX,
-            thumbState.tipY,
-            13,
-            10.5,
-            FINGER_META.T.color,
-            (0.14 + thumbState.active * 0.34) * opacityMul,
-            (0.24 + thumbState.active * 0.55) * opacityMul,
-            thumbState.active > 0.3,
-          );
-        }
-
-        // 2. Translucent Frosted-Glass Palm & Wrist Base (anchored gracefully below neck)
-        ctx.save();
-        const palmGrad = ctx.createRadialGradient(
-          anim.palmX,
-          anim.palmY + 6,
-          10,
-          anim.palmX,
-          anim.palmY + 8,
-          76,
+        renderRealisticTranslucentHand(
+          ctx,
+          handAnimRef.current,
+          beatStateRef.current,
+          handGeomRef.current,
+          dt,
+          sec,
+          handOpacityRef.current,
         );
-        palmGrad.addColorStop(0, `rgba(226, 232, 240, ${0.22 * opacityMul})`);
-        palmGrad.addColorStop(0.65, `rgba(148, 163, 184, ${0.14 * opacityMul})`);
-        palmGrad.addColorStop(1, 'rgba(56, 189, 248, 0.02)');
-
-        ctx.fillStyle = palmGrad;
-        ctx.strokeStyle = `rgba(203, 213, 225, ${0.32 * opacityMul})`;
-        ctx.lineWidth = 1.4;
-        ctx.beginPath();
-        // Rounded anatomical metacarpal palm silhouette emerging from lower edge
-        ctx.moveTo(anim.palmX - 58, anim.palmY - 4);
-        ctx.quadraticCurveTo(anim.palmX - 28, anim.palmY - 28, anim.palmX + 4, anim.palmY - 27);
-        ctx.quadraticCurveTo(anim.palmX + 36, anim.palmY - 25, anim.palmX + 54, anim.palmY - 2);
-        ctx.quadraticCurveTo(anim.palmX + 60, anim.palmY + 26, anim.palmX + 32, VB_H + 6);
-        ctx.lineTo(anim.palmX - 38, VB_H + 6);
-        ctx.quadraticCurveTo(anim.palmX - 64, anim.palmY + 24, anim.palmX - 58, anim.palmY - 4);
-        ctx.closePath();
-        ctx.fill();
-        ctx.stroke();
-
-        // Subtle luminous knuckle bridge arc inside palm
-        ctx.strokeStyle = `rgba(255, 255, 255, ${0.22 * opacityMul})`;
-        ctx.lineWidth = 1.2;
-        ctx.beginPath();
-        ctx.moveTo(anim.palmX - 42, anim.palmY - 12);
-        ctx.quadraticCurveTo(anim.palmX, anim.palmY - 22, anim.palmX + 40, anim.palmY - 8);
-        ctx.stroke();
-        ctx.restore();
-
-        // 3. Articulated Fingers 4 (Pinky) -> 3 (Ring) -> 2 (Middle) -> 1 (Index)
-        const drawOrder: Array<'4' | '3' | '2' | '1'> = ['4', '3', '2', '1'];
-
-        for (const fCode of drawOrder) {
-          const spec = knuckleOffsets[fCode];
-          const fState = anim.fingers[fCode];
-          const fNotes = notesByFinger.get(fCode) ?? [];
-          const isBarreFinger = fCode === '1' && primaryBarre !== null;
-          const isActive = fNotes.length > 0 || isBarreFinger;
-
-          const baseX = anim.palmX + spec.dx;
-          const baseY = anim.palmY + spec.dy;
-
-          let targetTipX: number;
-          let targetTipY: number;
-
-          if (isBarreFinger && primaryBarre) {
-            targetTipX = fretCenterX(primaryBarre.fret) + vibDx;
-            targetTipY =
-              computeStringY(Math.max(0, primaryBarre.fromString - 1), stringCount) + bendDy;
-            const bottomBarreY = computeStringY(
-              Math.min(stringCount - 1, primaryBarre.toString - 1),
-              stringCount,
-            );
-            fState.barreSpanY += (1 - fState.barreSpanY) * lerpFast;
-            fState.barreTopY += (targetTipY - fState.barreTopY) * lerpFast;
-            fState.barreBottomY += (bottomBarreY - fState.barreBottomY) * lerpFast;
-          } else if (fNotes.length > 0) {
-            // If same finger covers 2 stacked frets/strings, target the uppermost string so finger shaft spans both
-            const topNote = fNotes.reduce((best, cur) =>
-              cur.stringNumber < best.stringNumber ? cur : best,
-            );
-            targetTipX = fretCenterX(topNote.fret) + vibDx;
-            targetTipY =
-              computeStringY(Math.max(0, topNote.stringNumber - 1), stringCount) + bendDy;
-            fState.barreSpanY += (0 - fState.barreSpanY) * lerpFast;
-          } else {
-            // Resting finger hovers softly curled above its home fret inside the 4-fret window
-            const homeFret = Math.min(TOTAL_FRETS, anchor + spec.restFretOff);
-            targetTipX = fretCenterX(homeFret);
-            targetTipY = BOARD_BOTTOM + spec.restYOff + Math.sin(sec * 2 + Number(fCode)) * 1.4;
-            fState.barreSpanY += (0 - fState.barreSpanY) * lerpFast;
-          }
-
-          fState.baseX += (baseX - fState.baseX) * lerpPalm;
-          fState.baseY += (baseY - fState.baseY) * lerpPalm;
-          fState.tipX += (targetTipX - fState.tipX) * lerpFast;
-          fState.tipY += (targetTipY - fState.tipY) * lerpFast;
-          fState.active += ((isActive ? 1 : 0) - fState.active) * lerpFast;
-
-          const color = FINGER_META[fCode].color;
-          const fillAlpha = (0.14 + fState.active * 0.34) * opacityMul;
-          const strokeAlpha = (0.24 + fState.active * 0.64) * opacityMul;
-
-          // Draw translucent flattened barré finger body when Index bars across strings
-          if (fCode === '1' && fState.barreSpanY > 0.15) {
-            drawRoundedFingerBone(
-              ctx,
-              fState.baseX,
-              fState.baseY,
-              fState.tipX,
-              fState.barreTopY,
-              spec.rBase * 1.12,
-              spec.rTip * 1.08,
-              color,
-              fillAlpha * 1.05,
-              strokeAlpha,
-              true,
-            );
-          } else {
-            drawRoundedFingerBone(
-              ctx,
-              fState.baseX,
-              fState.baseY,
-              fState.tipX,
-              fState.tipY,
-              spec.rBase,
-              spec.rTip,
-              color,
-              fillAlpha,
-              strokeAlpha,
-              fState.active > 0.35,
-            );
-          }
-
-          // Luminous fingertip press aura right where the finger meets the string
-          if (fState.active > 0.25) {
-            ctx.save();
-            const halo = ctx.createRadialGradient(
-              fState.tipX,
-              fState.tipY,
-              2,
-              fState.tipX,
-              fState.tipY,
-              22,
-            );
-            halo.addColorStop(0, color);
-            halo.addColorStop(1, 'rgba(0,0,0,0)');
-            ctx.fillStyle = halo;
-            ctx.globalAlpha = fState.active * 0.38 * opacityMul;
-            ctx.beginPath();
-            ctx.arc(fState.tipX, fState.tipY, 22, 0, Math.PI * 2);
-            ctx.fill();
-            ctx.restore();
-          }
-        }
-
         ctx.restore();
       }
 
@@ -1078,23 +774,23 @@ export function GuitarFretboard({
 
             return (
               <g key={`note-${idx}-${note.stringNumber}-${note.fret}`} filter="url(#nodeGlowTop)">
-                <circle cx={cx} cy={cy} r="16" fill={meta.color} fillOpacity="0.2" />
+                <circle cx={cx} cy={cy} r="14.5" fill={meta.color} fillOpacity="0.18" />
                 <circle
                   cx={cx}
                   cy={cy}
-                  r="11.8"
+                  r="10.4"
                   fill={meta.bg}
-                  fillOpacity="0.92"
+                  fillOpacity="0.86"
                   stroke={meta.color}
-                  strokeWidth="2.3"
+                  strokeWidth="2.1"
                 />
                 <g transform={leftHanded ? `translate(${cx * 2}, 0) scale(-1, 1)` : undefined}>
                   <text
                     x={cx}
-                    y={cy + 4.1}
+                    y={cy + 3.8}
                     textAnchor="middle"
                     fill="#FFFFFF"
-                    fontSize={labelMode === 'note' && note.noteName.includes('#') ? '9.8' : '11.2'}
+                    fontSize={labelMode === 'note' && note.noteName.includes('#') ? '9.2' : '10.6'}
                     fontWeight="800"
                     fontFamily="ui-sans-serif, system-ui, sans-serif"
                   >

@@ -123,8 +123,41 @@ function mapAlphaTabFinger(code?: number): FingerCode | null {
 }
 
 /**
+ * Iconic real-world human guitar open-chord fingering presets (keyed by sorted "string:fret" fretted signature).
+ * Ensures open chords like G, C, D, Dm, E, Em, A, Am, Cadd9 match how real guitarists place their fingers!
+ */
+const HUMAN_OPEN_CHORD_FINGERINGS: Record<string, Record<string, FingerCode>> = {
+  // Open G (3-2-0-0-0-3): 6th str fret 3 = Middle(2) or Ring(3), 5th str fret 2 = Index(1) or Middle(2), 1st str fret 3 = Pinky(4)
+  '1:3,5:2,6:3': { '5:2': '1', '6:3': '2', '1:3': '3' },
+  // Four-finger Open G (3-2-0-0-3-3)
+  '1:3,2:3,5:2,6:3': { '5:2': '1', '6:3': '2', '2:3': '3', '1:3': '4' },
+  // Open Cadd9 (x-3-2-0-3-3) or (x-3-2-0-3-0)
+  '1:3,2:3,4:2,5:3': { '4:2': '1', '5:3': '2', '2:3': '3', '1:3': '4' },
+  '2:3,4:2,5:3': { '4:2': '1', '5:3': '2', '2:3': '3' },
+  // Open C (x-3-2-0-1-0) & C with G on high E
+  '2:1,4:2,5:3': { '2:1': '1', '4:2': '2', '5:3': '3' },
+  '1:3,2:1,4:2,5:3': { '2:1': '1', '4:2': '2', '5:3': '3', '1:3': '4' },
+  // Open Am (x-0-2-2-1-0)
+  '2:1,3:2,4:2': { '2:1': '1', '4:2': '2', '3:2': '3' },
+  // Open E (0-2-2-1-0-0)
+  '3:1,4:2,5:2': { '3:1': '1', '5:2': '2', '4:2': '3' },
+  // Open Em (0-2-2-0-0-0)
+  '4:2,5:2': { '5:2': '2', '4:2': '3' },
+  // Open D (x-x-0-2-3-2)
+  '1:2,2:3,3:2': { '3:2': '1', '1:2': '2', '2:3': '3' },
+  // Open Dm (x-x-0-2-3-1)
+  '1:1,2:3,3:2': { '1:1': '1', '3:2': '2', '2:3': '3' },
+  // Open A (x-0-2-2-2-0)
+  '2:2,3:2,4:2': { '4:2': '1', '3:2': '2', '2:2': '3' },
+  // Open G/B (x-2-0-0-3-2) / (x-2-0-0-3-3)
+  '1:2,2:3,5:2': { '5:2': '1', '1:2': '2', '2:3': '3' },
+  '1:3,2:3,5:2': { '5:2': '1', '2:3': '3', '1:3': '4' },
+};
+
+/**
  * Ergonomic guitar left-hand fingering solver.
- * Respects GP explicit fingerings first, detects barrés, and keeps hand anchor smooth across beats.
+ * Respects GP explicit fingerings first, matches natural human open-chord voicings,
+ * detects barrés, enforces anatomical non-crossing finger order, and keeps hand anchor smooth across beats.
  */
 export function solveBeatFingering(
   rawNotes: RawNoteInput[],
@@ -164,6 +197,38 @@ export function solveBeatFingering(
     }
   }
 
+  // Check natural human open-chord template first (when GP doesn't specify explicit fingerings)
+  const hasAnyExplicit = fretted.some((n) => mapAlphaTabFinger(n.explicitFinger) !== null);
+  const openChordSig = fretted
+    .map((n) => `${n.stringNumber}:${n.fret}`)
+    .sort()
+    .join(',');
+  const openPreset = !hasAnyExplicit ? HUMAN_OPEN_CHORD_FINGERINGS[openChordSig] : undefined;
+
+  if (openPreset) {
+    const resolved: ActiveGuitarNote[] = rawNotes
+      .map((raw) => ({
+        stringNumber: raw.stringNumber,
+        fret: raw.fret,
+        midi: raw.midi,
+        noteName: midiToNoteName(raw.midi, true),
+        finger:
+          raw.fret <= 0
+            ? ('0' as FingerCode)
+            : (openPreset[`${raw.stringNumber}:${raw.fret}`] ?? ('1' as FingerCode)),
+        techniques: raw.techniques,
+        velocity: raw.velocity,
+        isTied: raw.isTied,
+      }))
+      .sort((a, b) => a.stringNumber - b.stringNumber);
+
+    return {
+      notes: resolved,
+      barres: [],
+      handPositionFret: 1,
+    };
+  }
+
   // Group fretted notes by fret to detect barré and stacked fingers on the same fret
   const fretGroups = new Map<number, RawNoteInput[]>();
   for (const n of fretted) {
@@ -197,93 +262,58 @@ export function solveBeatFingering(
     }
   }
 
-  // Sort fretted notes from bass string (higher stringNumber) to treble string for natural finger stacking
-  const fingerUsage = new Map<string, number>();
-  const resolved: ActiveGuitarNote[] = rawNotes.map((raw) => {
-    const noteName = midiToNoteName(raw.midi, true);
+  // Assign fingers in strictly monotonic anatomical order (lowest fret -> highest fret, bass string -> treble string)
+  const sortedFretted = fretted
+    .slice()
+    .sort((a, b) => (a.fret !== b.fret ? a.fret - b.fret : b.stringNumber - a.stringNumber));
 
-    if (raw.fret <= 0) {
-      return {
-        stringNumber: raw.stringNumber,
-        fret: 0,
-        midi: raw.midi,
-        noteName,
-        finger: '0',
-        techniques: raw.techniques,
-        velocity: raw.velocity,
-        isTied: raw.isTied,
-      };
-    }
+  const assignedMap = new Map<string, FingerCode>();
+  let lastAssignedNum = hasIndexBarre ? 1 : 0;
 
+  for (const raw of sortedFretted) {
+    const key = `${raw.stringNumber}:${raw.fret}`;
     const explicit = mapAlphaTabFinger(raw.explicitFinger);
     if (explicit) {
-      return {
-        stringNumber: raw.stringNumber,
-        fret: raw.fret,
-        midi: raw.midi,
-        noteName,
-        finger: explicit,
-        techniques: raw.techniques,
-        velocity: raw.velocity,
-        isTied: raw.isTied,
-      };
+      assignedMap.set(key, explicit);
+      if (explicit !== 'T' && explicit !== '0') {
+        lastAssignedNum = Math.max(lastAssignedNum, Number(explicit));
+      }
+      continue;
     }
 
     if (hasIndexBarre && raw.fret === minFret) {
-      return {
-        stringNumber: raw.stringNumber,
-        fret: raw.fret,
-        midi: raw.midi,
-        noteName,
-        finger: '1',
-        techniques: raw.techniques,
-        velocity: raw.velocity,
-        isTied: raw.isTied,
-      };
+      assignedMap.set(key, '1');
+      continue;
     }
 
     const offset = raw.fret - anchorFret;
-    let baseFingerNum = Math.max(1, Math.min(4, offset + 1));
+    let desired = Math.max(1, Math.min(4, offset + 1));
 
-    // If multiple non-barre notes share the same fret (e.g. A major 2-2-2 or Em 2-2),
-    // stack fingers cleanly from bass to treble
-    const sameFretNotes = (fretGroups.get(raw.fret) ?? [])
-      .slice()
-      .sort((a, b) => b.stringNumber - a.stringNumber);
-    if (sameFretNotes.length > 1) {
-      const idxInGroup = sameFretNotes.findIndex(
-        (n) => n.stringNumber === raw.stringNumber,
-      );
-      if (hasIndexBarre) {
-        // Reserve finger 1 for the barré
-        baseFingerNum = Math.min(4, Math.max(2, baseFingerNum) + idxInGroup);
-      } else {
-        baseFingerNum = Math.min(4, baseFingerNum + idxInGroup);
+    // Avoid unnatural finger collisions or crossings on multi-note chords
+    if (sortedFretted.length > 1) {
+      if (hasIndexBarre && desired === 1) desired = 2;
+      if (desired <= lastAssignedNum && lastAssignedNum < 4) {
+        desired = lastAssignedNum + 1;
       }
-    } else if (hasIndexBarre && baseFingerNum === 1) {
-      baseFingerNum = 2;
     }
 
-    // Avoid duplicate non-barre finger collision when possible
-    const key = String(baseFingerNum);
-    const count = fingerUsage.get(key) ?? 0;
-    if (count > 0 && baseFingerNum < 4 && !(hasIndexBarre && raw.fret === minFret)) {
-      baseFingerNum = Math.min(4, baseFingerNum + 1);
-    }
-    fingerUsage.set(String(baseFingerNum), (fingerUsage.get(String(baseFingerNum)) ?? 0) + 1);
+    lastAssignedNum = Math.min(4, desired);
+    assignedMap.set(key, String(lastAssignedNum) as FingerCode);
+  }
 
-    const finger = String(baseFingerNum) as FingerCode;
-    return {
-      stringNumber: raw.stringNumber,
-      fret: raw.fret,
-      midi: raw.midi,
-      noteName,
-      finger,
-      techniques: raw.techniques,
-      velocity: raw.velocity,
-      isTied: raw.isTied,
-    };
-  });
+  const resolved: ActiveGuitarNote[] = rawNotes.map((raw) => ({
+    stringNumber: raw.stringNumber,
+    fret: raw.fret,
+    midi: raw.midi,
+    noteName: midiToNoteName(raw.midi, true),
+    finger:
+      raw.fret <= 0
+        ? '0'
+        : (assignedMap.get(`${raw.stringNumber}:${raw.fret}`) ?? '1'),
+    techniques: raw.techniques,
+    velocity: raw.velocity,
+    isTied: raw.isTied,
+  }));
 
   // Sort output by string number ascending (high E to low E)
   resolved.sort((a, b) => a.stringNumber - b.stringNumber);
