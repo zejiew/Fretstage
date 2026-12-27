@@ -22,9 +22,11 @@ import {
 } from 'lucide-react';
 import {
   STANDARD_6_TUNING,
+  createFingeringMemory,
   describeTuning,
   detectChordName,
   solveBeatFingering,
+  type FingeringMemory,
   type RawNoteInput,
 } from '../lib/musicTheory';
 import type {
@@ -184,7 +186,7 @@ export const AlphaTabScoreView = forwardRef<AlphaTabHandle, AlphaTabScoreViewPro
     const mountRef = useRef<HTMLDivElement | null>(null);
     const apiRef = useRef<AlphaTabApi | null>(null);
 
-    const anchorFretRef = useRef(1);
+    const fingeringMemoryRef = useRef<FingeringMemory>(createFingeringMemory(1));
     const activeTrackIndexRef = useRef(0);
     const activeTuningRef = useRef<number[]>(STANDARD_6_TUNING);
     const currentBpmRef = useRef(120);
@@ -266,14 +268,14 @@ export const AlphaTabScoreView = forwardRef<AlphaTabHandle, AlphaTabScoreViewPro
         const stringCount = tuning.length || 6;
 
         const rawNotes = beatToRawNotes(beat, stringCount, tuning);
-        const solved = solveBeatFingering(rawNotes, anchorFretRef.current);
-        anchorFretRef.current = solved.handPositionFret;
+        const solved = solveBeatFingering(rawNotes, fingeringMemoryRef.current);
+        fingeringMemoryRef.current = solved.nextMemory;
 
         const nextBeat = findNextPlayableBeat(beat);
         const upcomingRaw = nextBeat ? beatToRawNotes(nextBeat, stringCount, tuning) : [];
         const upcomingSolved =
           upcomingRaw.length > 0
-            ? solveBeatFingering(upcomingRaw, solved.handPositionFret).notes.map((n) => ({
+            ? solveBeatFingering(upcomingRaw, solved.nextMemory).notes.map((n) => ({
                 ...n,
                 isGhost: true,
               }))
@@ -358,7 +360,7 @@ export const AlphaTabScoreView = forwardRef<AlphaTabHandle, AlphaTabScoreViewPro
         activeTrackIndexRef.current = targetIdx;
         const selected = tracks[targetIdx] ?? tracks[0];
         activeTuningRef.current = selected?.tuning ?? STANDARD_6_TUNING;
-        anchorFretRef.current = 1;
+        fingeringMemoryRef.current = createFingeringMemory(1);
         currentBpmRef.current = score.tempo || 120;
 
         // Render focused track on screen
@@ -471,7 +473,7 @@ export const AlphaTabScoreView = forwardRef<AlphaTabHandle, AlphaTabScoreViewPro
           staff && staff.tuning && staff.tuning.length > 0
             ? Array.from(staff.tuning)
             : STANDARD_6_TUNING;
-        anchorFretRef.current = 1;
+        fingeringMemoryRef.current = createFingeringMemory(1);
         api.renderTracks([track]);
 
         callbacksRef.current.onScoreLoaded({
