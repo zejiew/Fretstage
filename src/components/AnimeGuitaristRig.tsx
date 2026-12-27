@@ -121,7 +121,7 @@ export function AnimeGuitaristRig({
     const resizeCanvas = () => {
       const parent = canvas.parentElement;
       if (!parent) return;
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
       const rect = parent.getBoundingClientRect();
       const w = Math.max(260, Math.floor(rect.width));
       const h = Math.max(340, Math.floor(rect.height));
@@ -138,6 +138,12 @@ export function AnimeGuitaristRig({
     if (canvas.parentElement) ro.observe(canvas.parentElement);
 
     const draw = (now: number) => {
+      rafId = requestAnimationFrame(draw);
+      if (document.hidden) {
+        lastTime = now;
+        return;
+      }
+
       const dt = Math.min(0.05, (now - lastTime) / 1000);
       lastTime = now;
 
@@ -247,7 +253,7 @@ export function AnimeGuitaristRig({
       }
 
       // Prepare scaled virtual stage coordinate space (340 x 470)
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
       const cw = canvas.width / dpr;
       const ch = canvas.height / dpr;
 
@@ -941,7 +947,6 @@ export function AnimeGuitaristRig({
       ctx.globalAlpha = 1;
 
       ctx.restore();
-      rafId = requestAnimationFrame(draw);
     };
 
     rafId = requestAnimationFrame(draw);

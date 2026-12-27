@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   FINGER_META,
   STANDARD_6_TUNING,
@@ -92,7 +92,7 @@ function computeStringY(stringIdxZeroBased: number, stringCount: number): number
   return BOARD_TOP + pad + (stringIdxZeroBased / (stringCount - 1)) * (BOARD_H - pad * 2);
 }
 
-export function GuitarFretboard({
+export const GuitarFretboard = memo(function GuitarFretboard({
   tuning,
   beatState,
   guitarStyle,
@@ -184,7 +184,7 @@ export function GuitarFretboard({
     let last = performance.now();
 
     const syncSize = () => {
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
       const rect = container.getBoundingClientRect();
       const w = Math.max(300, Math.floor(rect.width));
       const h = Math.max(120, Math.floor(rect.height));
@@ -199,11 +199,17 @@ export function GuitarFretboard({
     ro.observe(container);
 
     const renderFrame = (now: number) => {
+      rafId = requestAnimationFrame(renderFrame);
+      if (document.hidden) {
+        last = now;
+        return;
+      }
+
       const dt = Math.min(0.05, (now - last) / 1000);
       last = now;
       const sec = now / 1000;
 
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
       const cw = canvas.width / dpr;
       const ch = canvas.height / dpr;
       const sx = cw / VB_W;
@@ -251,10 +257,8 @@ export function GuitarFretboard({
         if (st.amp > 0.04) {
           ctx.save();
           ctx.strokeStyle = st.color;
-          ctx.globalAlpha = Math.min(0.8, st.amp * 0.75);
-          ctx.lineWidth = thickness + 3.6 * sy;
-          ctx.shadowColor = st.color;
-          ctx.shadowBlur = 12;
+          ctx.globalAlpha = Math.min(0.45, st.amp * 0.42);
+          ctx.lineWidth = thickness + 5.2 * sy;
           ctx.beginPath();
           ctx.moveTo(startVibX, y);
           ctx.quadraticCurveTo((startVibX + endX) * 0.5, y + disp * 1.3, endX, y);
@@ -306,7 +310,6 @@ export function GuitarFretboard({
       }
 
       ctx.restore();
-      rafId = requestAnimationFrame(renderFrame);
     };
 
     rafId = requestAnimationFrame(renderFrame);
@@ -327,18 +330,80 @@ export function GuitarFretboard({
   const handBoxStartX = fretX(Math.max(0, beatState.handPositionFret - 1));
   const handBoxEndX = fretX(Math.min(TOTAL_FRETS, beatState.handPositionFret + 3));
 
-  const triggerClick = (stringIdxZeroBased: number, fret: number) => {
-    const stringNumber = stringIdxZeroBased + 1;
-    const openMidi = activeTuning[stringIdxZeroBased] ?? 64;
-    const midi = openMidi + fret;
+  const triggerClick = useCallback(
+    (stringIdxZeroBased: number, fret: number) => {
+      const stringNumber = stringIdxZeroBased + 1;
+      const openMidi = activeTuning[stringIdxZeroBased] ?? 64;
+      const midi = openMidi + fret;
 
-    if (stringIdxZeroBased < vibStateRef.current.length) {
-      vibStateRef.current[stringIdxZeroBased].amp = 1;
-      vibStateRef.current[stringIdxZeroBased].fret = fret;
-      vibStateRef.current[stringIdxZeroBased].color = '#38BDF8';
-    }
-    onManualPluck(stringNumber, fret, midi);
-  };
+      if (stringIdxZeroBased < vibStateRef.current.length) {
+        vibStateRef.current[stringIdxZeroBased].amp = 1;
+        vibStateRef.current[stringIdxZeroBased].fret = fret;
+        vibStateRef.current[stringIdxZeroBased].color = '#38BDF8';
+      }
+      onManualPluck(stringNumber, fret, midi);
+    },
+    [activeTuning, onManualPluck],
+  );
+
+  // O(1) mathematical pointer hit-test replacing 138 SVG <rect> elements
+  const resolvePointerCell = useCallback(
+    (e: React.MouseEvent<SVGSVGElement>): { stringIdx: number; fret: number } | null => {
+      const rect = e.currentTarget.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return null;
+      let vx = ((e.clientX - rect.left) / rect.width) * VB_W;
+      const vy = ((e.clientY - rect.top) / rect.height) * VB_H;
+      if (leftHanded) vx = VB_W - vx;
+
+      if (vy < BOARD_TOP - 8 || vy > BOARD_BOTTOM + 8) return null;
+      if (vx < NUT_X - 58 || vx > NECK_END_X) return null;
+
+      // Nearest string
+      let bestStr = 0;
+      let bestDist = Infinity;
+      for (let i = 0; i < stringCount; i++) {
+        const d = Math.abs(vy - computeStringY(i, stringCount));
+        if (d < bestDist) {
+          bestDist = d;
+          bestStr = i;
+        }
+      }
+
+      if (vx < NUT_X) {
+        return { stringIdx: bestStr, fret: 0 };
+      }
+
+      for (let f = 1; f <= TOTAL_FRETS; f++) {
+        if (vx <= fretX(f)) {
+          return { stringIdx: bestStr, fret: f };
+        }
+      }
+      return { stringIdx: bestStr, fret: TOTAL_FRETS };
+    },
+    [leftHanded, stringCount],
+  );
+
+  const handleSvgMouseMove = useCallback(
+    (e: React.MouseEvent<SVGSVGElement>) => {
+      const cell = resolvePointerCell(e);
+      setHoveredCell((prev) => {
+        if (!cell) return prev ? null : prev;
+        if (prev && prev.stringNumber === cell.stringIdx + 1 && prev.fret === cell.fret) {
+          return prev;
+        }
+        return { stringNumber: cell.stringIdx + 1, fret: cell.fret };
+      });
+    },
+    [resolvePointerCell],
+  );
+
+  const handleSvgClick = useCallback(
+    (e: React.MouseEvent<SVGSVGElement>) => {
+      const cell = resolvePointerCell(e);
+      if (cell) triggerClick(cell.stringIdx, cell.fret);
+    },
+    [resolvePointerCell, triggerClick],
+  );
 
   const renderNodeLabel = (note: ActiveGuitarNote) => {
     if (labelMode === 'note') return note.noteName.replace(/\d+$/, '');
@@ -354,12 +419,15 @@ export function GuitarFretboard({
       className="relative w-full overflow-x-auto rounded-2xl border border-white/10 bg-[#0D1017] shadow-[0_20px_50px_rgba(0,0,0,0.55)]"
     >
       <div className="relative min-w-[780px] aspect-[1220/304]">
-        {/* LAYER 1 (Bottom SVG): Fretboard Hardware, Wood Grain, Inlays, Soundhole / Pickups & Click Hit Zones */}
+        {/* LAYER 1 (Bottom SVG): Fretboard Hardware, Wood Grain, Inlays, Soundhole / Pickups & O(1) Click Handler */}
         <svg
           viewBox={`0 0 ${VB_W} ${VB_H}`}
-          className={`h-full w-full select-none ${leftHanded ? '-scale-x-100' : ''}`}
+          className={`h-full w-full cursor-pointer select-none ${leftHanded ? '-scale-x-100' : ''}`}
           role="img"
           aria-label="可视化吉他面板与实时指法指板"
+          onMouseMove={handleSvgMouseMove}
+          onMouseLeave={() => setHoveredCell(null)}
+          onClick={handleSvgClick}
         >
           <defs>
             <linearGradient id="ebonyWood" x1="0" y1="0" x2="0" y2="1">
@@ -653,32 +721,24 @@ export function GuitarFretboard({
             );
           })}
 
-          {/* Interactive Clickable Fret Hit Zones */}
-          {activeTuning.map((_, sIdx) => {
-            const y = stringY(sIdx);
+          {/* Single Hover Cell Highlight (replaces 138 static hit-zone rects) */}
+          {hoveredCell && (() => {
+            const y = stringY(hoveredCell.stringNumber - 1);
             const rowH = BOARD_H / Math.max(1, stringCount);
-            return Array.from({ length: TOTAL_FRETS + 1 }, (__, f) => {
-              const x1 = f === 0 ? NUT_X - 42 : fretX(f - 1);
-              const x2 = f === 0 ? NUT_X - 2 : fretX(f);
-              const isHover =
-                hoveredCell?.stringNumber === sIdx + 1 && hoveredCell?.fret === f;
-              return (
-                <rect
-                  key={`hit-${sIdx}-${f}`}
-                  x={x1}
-                  y={y - rowH * 0.48}
-                  width={Math.max(12, x2 - x1)}
-                  height={rowH * 0.96}
-                  fill={isHover ? 'rgba(56, 189, 248, 0.14)' : 'transparent'}
-                  rx="4"
-                  className="cursor-pointer"
-                  onMouseEnter={() => setHoveredCell({ stringNumber: sIdx + 1, fret: f })}
-                  onMouseLeave={() => setHoveredCell(null)}
-                  onClick={() => triggerClick(sIdx, f)}
-                />
-              );
-            });
-          })}
+            const x1 = hoveredCell.fret === 0 ? NUT_X - 42 : fretX(hoveredCell.fret - 1);
+            const x2 = hoveredCell.fret === 0 ? NUT_X - 2 : fretX(hoveredCell.fret);
+            return (
+              <rect
+                x={x1}
+                y={y - rowH * 0.46}
+                width={Math.max(12, x2 - x1)}
+                height={rowH * 0.92}
+                fill="rgba(56, 189, 248, 0.14)"
+                rx="4"
+                pointerEvents="none"
+              />
+            );
+          })()}
         </svg>
 
         {/* LAYER 2 (60fps Canvas): Vibrating Strings + Translucent Glass-Hologram Left Hand & 5 Fingers */}
@@ -695,15 +755,6 @@ export function GuitarFretboard({
           }`}
           aria-hidden="true"
         >
-          <defs>
-            <filter id="nodeGlowTop" x="-40%" y="-40%" width="180%" height="180%">
-              <feGaussianBlur stdDeviation="3" result="blur" />
-              <feMerge>
-                <feMergeNode in="blur" />
-                <feMergeNode in="SourceGraphic" />
-              </feMerge>
-            </filter>
-          </defs>
 
           {/* Barré Chord Indicators */}
           {beatState.barres.map((b, idx) => {
@@ -773,14 +824,14 @@ export function GuitarFretboard({
             const techInfo = primaryTech ? TECHNIQUE_BADGE[primaryTech] : undefined;
 
             return (
-              <g key={`note-${idx}-${note.stringNumber}-${note.fret}`} filter="url(#nodeGlowTop)">
-                <circle cx={cx} cy={cy} r="14.5" fill={meta.color} fillOpacity="0.18" />
+              <g key={`note-${idx}-${note.stringNumber}-${note.fret}`}>
+                <circle cx={cx} cy={cy} r="15.5" fill={meta.color} fillOpacity="0.16" />
                 <circle
                   cx={cx}
                   cy={cy}
                   r="10.4"
                   fill={meta.bg}
-                  fillOpacity="0.86"
+                  fillOpacity="0.88"
                   stroke={meta.color}
                   strokeWidth="2.1"
                 />
@@ -869,4 +920,4 @@ export function GuitarFretboard({
       </div>
     </div>
   );
-}
+});

@@ -233,13 +233,12 @@ function drawLifelikeFinger(
 
   ctx.save();
 
-  // 1. Soft cast shadow directly onto fretboard (stronger when hovering/arched, tight when pressing!)
+  // 1. Lightweight cast shadow onto fretboard (no expensive ctx.filter blur!)
   ctx.save();
-  const hoverLift = (1 - active) * 5.5 + 1.8;
-  ctx.translate(hoverLift * 0.5, hoverLift);
+  const hoverLift = (1 - active) * 4.5 + 1.8;
+  ctx.translate(hoverLift * 0.55, hoverLift);
   traceContour();
-  ctx.fillStyle = `rgba(3, 7, 18, ${(0.22 + active * 0.14) * opacityMul})`;
-  ctx.filter = 'blur(3px)';
+  ctx.fillStyle = `rgba(3, 7, 18, ${(0.18 + active * 0.12) * opacityMul})`;
   ctx.fill();
   ctx.restore();
 
@@ -353,19 +352,19 @@ function drawLifelikeFinger(
 
   ctx.restore(); // end clip
 
-  // 4. Crisp luminous rim outline (soft warm porcelain when resting, vibrant finger-coded rim when pressing!)
+  // 4. Crisp luminous rim outline (fast double-stroke glow, zero shadowBlur stall!)
   traceContour();
   const rimR = 236 * (1 - active * 0.85) + ar * (active * 0.85);
   const rimG = 216 * (1 - active * 0.85) + ag * (active * 0.85);
   const rimB = 204 * (1 - active * 0.85) + ab * (active * 0.85);
+  if (active > 0.35) {
+    ctx.strokeStyle = rgba(ar, ag, ab, 0.24 * active * opacityMul);
+    ctx.lineWidth = 4.6;
+    ctx.stroke();
+  }
   ctx.strokeStyle = rgba(rimR, rimG, rimB, (0.28 + active * 0.62) * opacityMul);
   ctx.lineWidth = isActiveThreshold(active) ? 1.85 : 1.15;
-  if (active > 0.35) {
-    ctx.shadowColor = accentHex;
-    ctx.shadowBlur = 10 * active;
-  }
   ctx.stroke();
-  ctx.shadowBlur = 0;
 
   // 5. Tactile fingertip contact aura directly under the string when pressed
   if (active > 0.25) {
@@ -406,11 +405,10 @@ function drawLifelikePalmAndWebbing(
 
   ctx.save();
 
-  // Soft cast shadow under palm edge
+  // Lightweight cast shadow under palm edge (zero ctx.filter blur!)
   ctx.save();
-  ctx.translate(2, 4);
-  ctx.fillStyle = `rgba(2, 6, 23, ${0.28 * opacityMul})`;
-  ctx.filter = 'blur(5px)';
+  ctx.translate(2.5, 4.5);
+  ctx.fillStyle = `rgba(2, 6, 23, ${0.2 * opacityMul})`;
   ctx.beginPath();
   ctx.moveTo(k1.x - 14, k1.y + 4);
   ctx.quadraticCurveTo((k1.x + k2.x) * 0.5, k2.y - 6, k2.x, k2.y - 2);

@@ -16,7 +16,7 @@ import {
 import { GuitarFretboard } from './components/GuitarFretboard';
 import { HeaderBar } from './components/HeaderBar';
 import { Live2DStage } from './components/Live2DStage';
-import { TransportBar } from './components/TransportBar';
+import { TransportBar, type TransportBarHandle } from './components/TransportBar';
 import { fetchCloudScores, fetchScoreBytes, fetchStageConfig } from './lib/api';
 import { BUILTIN_DEMO_SCORES, getBuiltinScoreById } from './lib/demoScores';
 import { guitarSynth } from './lib/guitarSynth';
@@ -80,6 +80,7 @@ function isAdminPath(pathname: string, hash: string): boolean {
 
 export function App() {
   const alphaTabRef = useRef<AlphaTabHandle | null>(null);
+  const transportRef = useRef<TransportBarHandle | null>(null);
   const strumCounterRef = useRef(0);
 
   // Admin route detection (/Admin or /admin suffix required to access configuration & upload studio)
@@ -130,8 +131,6 @@ export function App() {
   const [countInOn, setCountInOn] = useState(false);
   const [playbackSpeed, setPlaybackSpeed] = useState(1);
   const [volume, setVolume] = useState(0.85);
-  const [currentTimeMs, setCurrentTimeMs] = useState(0);
-  const [endTimeMs, setEndTimeMs] = useState(0);
 
   // Live Beat & Live2D Telemetry
   const [beatState, setBeatState] = useState<BeatVisualState>(EMPTY_BEAT);
@@ -357,9 +356,9 @@ export function App() {
     telemetryRef.current.isPlaying = playing;
   }, []);
 
+  // Zero-render imperative position update (prevents 20Hz full-App re-render storm!)
   const handlePositionChange = useCallback((cur: number, end: number) => {
-    setCurrentTimeMs(cur);
-    setEndTimeMs(end);
+    transportRef.current?.updatePosition(cur, end);
   }, []);
 
   const handleReadyChange = useCallback((ready: boolean, progress: number) => {
@@ -679,6 +678,7 @@ export function App() {
 
           {/* Transport Playback Console */}
           <TransportBar
+            ref={transportRef}
             isReady={isReady}
             isPlaying={isPlaying}
             isLooping={isLooping}
@@ -686,8 +686,6 @@ export function App() {
             countInOn={countInOn}
             playbackSpeed={playbackSpeed}
             volume={volume}
-            currentTimeMs={currentTimeMs}
-            endTimeMs={endTimeMs}
             currentBar={beatState.barIndex + 1}
             totalBars={totalBars}
             soundFontProgress={soundFontProgress}
