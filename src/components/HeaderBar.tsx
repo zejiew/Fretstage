@@ -1,10 +1,12 @@
 import {
   ChevronDown,
   Cloud,
+  ExternalLink,
   Guitar,
   Layers,
   Music2,
   Settings2,
+  Shield,
   Sparkles,
   Upload,
 } from 'lucide-react';
@@ -13,6 +15,7 @@ import type { ScoreMetadata, ScoreTrackSummary } from '../types/guitar';
 interface HeaderBarProps {
   brandName: string;
   siteIconUrl: string;
+  isAdminRoute: boolean;
   scores: ScoreMetadata[];
   activeScore: ScoreMetadata;
   activeTracks: ScoreTrackSummary[];
@@ -22,11 +25,13 @@ interface HeaderBarProps {
   onSelectScore: (id: string) => void;
   onSelectTrack: (trackIndex: number) => void;
   onOpenAdmin: (tab?: 'upload' | 'library' | 'live2d') => void;
+  onExitAdminRoute: () => void;
 }
 
 export function HeaderBar({
   brandName,
   siteIconUrl,
+  isAdminRoute,
   scores,
   activeScore,
   activeTracks,
@@ -36,6 +41,7 @@ export function HeaderBar({
   onSelectScore,
   onSelectTrack,
   onOpenAdmin,
+  onExitAdminRoute,
 }: HeaderBarProps) {
   const cloudScores = scores.filter((s) => s.source === 'cloud');
   const builtinScores = scores.filter((s) => s.source === 'builtin');
@@ -64,9 +70,12 @@ export function HeaderBar({
               <h1 className="text-sm font-bold tracking-wide text-white sm:text-base">
                 {brandName || 'Fretstage 弦影工坊'}
               </h1>
-              <span className="hidden rounded-md border border-sky-400/25 bg-sky-500/10 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-sky-300 sm:inline-block">
-                CF WORKERS
-              </span>
+              {isAdminRoute && (
+                <span className="inline-flex items-center gap-1 rounded-md border border-amber-400/35 bg-amber-500/15 px-1.5 py-0.5 font-mono text-[10px] font-bold text-amber-300">
+                  <Shield className="h-2.5 w-2.5" />
+                  ADMIN
+                </span>
+              )}
             </div>
             <p className="hidden text-[11px] text-slate-400 md:block">
               Guitar Pro 实时指法可视化 · Live2D 联动演奏舞台
@@ -138,25 +147,45 @@ export function HeaderBar({
           </div>
         </div>
 
-        {/* Right: Backend Admin & Live2D Shortcuts */}
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => onOpenAdmin('live2d')}
-            className="hidden items-center gap-1.5 rounded-xl border border-white/12 bg-white/5 px-3 py-2 text-xs font-medium text-slate-200 transition hover:border-sky-400/40 hover:bg-sky-500/10 hover:text-white sm:inline-flex"
-          >
-            <Settings2 className="h-3.5 w-3.5 text-sky-300" />
-            Live2D 配置
-          </button>
-          <button
-            type="button"
-            onClick={() => onOpenAdmin('upload')}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 px-3.5 py-2 text-xs font-bold text-slate-950 shadow-[0_0_20px_rgba(245,158,11,0.28)] transition hover:brightness-110"
-          >
-            <Upload className="h-3.5 w-3.5 stroke-[2.5]" />
-            后台上传 GP 谱
-          </button>
-        </div>
+        {/* Right: Admin-only Configuration & GP Upload Controls (visible only on /Admin route) */}
+        {isAdminRoute ? (
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => onOpenAdmin('live2d')}
+              className="hidden items-center gap-1.5 rounded-xl border border-white/12 bg-white/5 px-3 py-2 text-xs font-medium text-slate-200 transition hover:border-sky-400/40 hover:bg-sky-500/10 hover:text-white sm:inline-flex"
+            >
+              <Settings2 className="h-3.5 w-3.5 text-sky-300" />
+              Live2D 配置
+            </button>
+            <button
+              type="button"
+              onClick={() => onOpenAdmin('upload')}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 px-3.5 py-2 text-xs font-bold text-slate-950 shadow-[0_0_20px_rgba(245,158,11,0.28)] transition hover:brightness-110"
+            >
+              <Upload className="h-3.5 w-3.5 stroke-[2.5]" />
+              后台上传 GP 谱
+            </button>
+            <button
+              type="button"
+              onClick={onExitAdminRoute}
+              title="退出管理模式，返回前台演奏页面"
+              className="inline-flex items-center gap-1 rounded-xl border border-white/12 bg-white/5 px-2.5 py-2 text-xs font-medium text-slate-300 transition hover:bg-white/10 hover:text-white"
+            >
+              <ExternalLink className="h-3.5 w-3.5" />
+              <span className="hidden md:inline">返回前台</span>
+            </button>
+          </div>
+        ) : (
+          <div className="hidden items-center gap-1.5 rounded-xl border border-white/10 bg-black/30 px-3 py-1.5 font-mono text-xs text-slate-300 sm:flex xl:hidden">
+            {activeScore.source === 'cloud' ? (
+              <Cloud className="h-3.5 w-3.5 text-sky-400" />
+            ) : (
+              <Sparkles className="h-3.5 w-3.5 text-amber-400" />
+            )}
+            <span>{Math.round(bpm)} BPM</span>
+          </div>
+        )}
       </div>
     </header>
   );

@@ -18,6 +18,11 @@
   - 基于 Hono + **Cloudflare KV** 存储上传的 GP 曲谱文件、元数据、网站自定义标题与自定义 ICO 图标（`/api/favicon`），无需额外数据库迁移即可在免费套餐一键部署。
   - 支持在后台自由修改 **网页标题（Title）**、**品牌名**、**上传自定义 `.ico / .png / .svg / .webp` 网站图标**，实时全站生效。
 
+## 后台入口与访问说明
+
+- **前台演奏页面**：直接访问根路径 `/`（例如 `https://your-domain.com/`），访客界面纯净无后台按钮，可自由切换曲谱、开关透明手指与跟随演奏。
+- **后台管理入口**：在网址后添加 **`/Admin`**（不区分大小写，支持 `/Admin` 或 `/admin`，例如 `https://your-domain.com/Admin`）即可进入管理模式，显示并打开 **「后台上传 GP 谱」「云端曲谱库」「Live2D 与站点图标配置」** 面板。
+
 ## 本地开发
 
 ```bash
@@ -25,7 +30,8 @@ npm install
 npm run dev
 ```
 
-打开浏览器访问 `http://localhost:5173`。本地 `localhost` 默认启用免密开发模式，方便直接测试上传 GP 谱和自定义站点图标。
+- 前台演奏页：`http://localhost:5173/`
+- 后台管理页：`http://localhost:5173/Admin`（本地 `localhost` 默认免密开发模式，方便直接测试上传 GP 谱与自定义图标）
 
 ## 一键部署到 Cloudflare Workers
 

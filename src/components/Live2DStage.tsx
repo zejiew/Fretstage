@@ -19,6 +19,7 @@ import type {
 
 interface Live2DStageProps {
   config: StageConfig;
+  isAdminRoute: boolean;
   telemetryRef: React.MutableRefObject<Live2DTelemetry>;
   hudSnapshot: {
     isPlaying: boolean;
@@ -35,6 +36,7 @@ interface Live2DStageProps {
 
 export function Live2DStage({
   config,
+  isAdminRoute,
   telemetryRef,
   hudSnapshot,
   onLocalConfigChange,
@@ -259,16 +261,18 @@ export function Live2DStage({
                   >
                     切回内置吉他手
                   </button>
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      onOpenAdminLive2D();
-                    }}
-                    className="rounded-lg bg-sky-500/20 px-3 py-1.5 text-xs font-medium text-sky-200 hover:bg-sky-500/30"
-                  >
-                    修改模型 URL
-                  </button>
+                  {isAdminRoute && (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onOpenAdminLive2D();
+                      }}
+                      className="rounded-lg bg-sky-500/20 px-3 py-1.5 text-xs font-medium text-sky-200 hover:bg-sky-500/30"
+                    >
+                      修改模型 URL
+                    </button>
+                  )}
                 </div>
               </div>
             )}
@@ -319,14 +323,16 @@ export function Live2DStage({
           >
             <div className="mb-2 flex items-center justify-between text-xs font-semibold text-slate-200">
               <span>舞台动作参数</span>
-              <button
-                type="button"
-                onClick={onOpenAdminLive2D}
-                className="inline-flex items-center gap-1 text-[11px] text-sky-300 hover:text-sky-200"
-              >
-                <Wand2 className="h-3 w-3" />
-                配置 .model3.json
-              </button>
+              {isAdminRoute && (
+                <button
+                  type="button"
+                  onClick={onOpenAdminLive2D}
+                  className="inline-flex items-center gap-1 text-[11px] text-sky-300 hover:text-sky-200"
+                >
+                  <Wand2 className="h-3 w-3" />
+                  配置 .model3.json
+                </button>
+              )}
             </div>
             <label className="flex items-center justify-between text-[11px] text-slate-300">
               <span>律动摇摆幅度</span>
@@ -349,35 +355,37 @@ export function Live2DStage({
         )}
       </div>
 
-      {/* Bottom Mode Switcher */}
-      <div className="border-t border-white/8 bg-black/25 p-2.5">
-        <div className="grid grid-cols-2 gap-1.5 rounded-xl bg-white/5 p-1">
-          <button
-            type="button"
-            onClick={() => switchMode('builtin')}
-            className={`inline-flex items-center justify-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium transition ${
-              !isCubismMode
-                ? 'bg-gradient-to-r from-amber-500/25 to-sky-500/25 text-white shadow-inner ring-1 ring-white/15'
-                : 'text-slate-400 hover:text-slate-200'
-            }`}
-          >
-            <Sparkles className="h-3.5 w-3.5 text-amber-300" />
-            内置吉他手
-          </button>
-          <button
-            type="button"
-            onClick={() => switchMode('cubism')}
-            className={`inline-flex items-center justify-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium transition ${
-              isCubismMode
-                ? 'bg-gradient-to-r from-sky-500/30 to-indigo-500/30 text-white shadow-inner ring-1 ring-sky-400/30'
-                : 'text-slate-400 hover:text-slate-200'
-            }`}
-          >
-            <UserCheck className="h-3.5 w-3.5 text-sky-300" />
-            自定义 Live2D
-          </button>
+      {/* Bottom Mode Switcher (Admin only, or if a custom Cubism model is already configured) */}
+      {(isAdminRoute || Boolean(config.cubismModelUrl.trim())) && (
+        <div className="border-t border-white/8 bg-black/25 p-2.5">
+          <div className="grid grid-cols-2 gap-1.5 rounded-xl bg-white/5 p-1">
+            <button
+              type="button"
+              onClick={() => switchMode('builtin')}
+              className={`inline-flex items-center justify-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium transition ${
+                !isCubismMode
+                  ? 'bg-gradient-to-r from-amber-500/25 to-sky-500/25 text-white shadow-inner ring-1 ring-white/15'
+                  : 'text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              <Sparkles className="h-3.5 w-3.5 text-amber-300" />
+              内置吉他手
+            </button>
+            <button
+              type="button"
+              onClick={() => switchMode('cubism')}
+              className={`inline-flex items-center justify-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium transition ${
+                isCubismMode
+                  ? 'bg-gradient-to-r from-sky-500/30 to-indigo-500/30 text-white shadow-inner ring-1 ring-sky-400/30'
+                  : 'text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              <UserCheck className="h-3.5 w-3.5 text-sky-300" />
+              自定义 Live2D
+            </button>
+          </div>
         </div>
-      </div>
+      )}
     </aside>
   );
 }

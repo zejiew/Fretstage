@@ -69,9 +69,25 @@ function describeStrum(dir: StrumDirection, isPalmMute: boolean): string {
   }
 }
 
+function isAdminPath(pathname: string, hash: string): boolean {
+  const normalizedPath = pathname.replace(/\/+$/, '').toLowerCase();
+  if (normalizedPath === '/admin' || normalizedPath.endsWith('/admin')) {
+    return true;
+  }
+  const normalizedHash = hash.replace(/^#\/?/, '').replace(/\/+$/, '').toLowerCase();
+  return normalizedHash === 'admin';
+}
+
 export function App() {
   const alphaTabRef = useRef<AlphaTabHandle | null>(null);
   const strumCounterRef = useRef(0);
+
+  // Admin route detection (/Admin or /admin suffix required to access configuration & upload studio)
+  const [isAdminRoute, setIsAdminRoute] = useState<boolean>(() =>
+    typeof window !== 'undefined'
+      ? isAdminPath(window.location.pathname, window.location.hash)
+      : false,
+  );
 
   // Scores & Cloudflare backend state
   const [cloudScores, setCloudScores] = useState<ScoreMetadata[]>([]);
@@ -138,9 +154,38 @@ export function App() {
     guitarStyle: 'electric',
   });
 
-  // Admin modal state
-  const [adminOpen, setAdminOpen] = useState(false);
+  // Admin modal state (auto-opens when visiting /Admin directly)
+  const [adminOpen, setAdminOpen] = useState<boolean>(() =>
+    typeof window !== 'undefined'
+      ? isAdminPath(window.location.pathname, window.location.hash)
+      : false,
+  );
   const [adminTab, setAdminTab] = useState<'upload' | 'library' | 'live2d'>('upload');
+
+  // Sync admin state with browser history back/forward navigation
+  useEffect(() => {
+    const syncRoute = () => {
+      const nextIsAdmin = isAdminPath(window.location.pathname, window.location.hash);
+      setIsAdminRoute(nextIsAdmin);
+      if (nextIsAdmin) {
+        setAdminOpen(true);
+      } else {
+        setAdminOpen(false);
+      }
+    };
+    window.addEventListener('popstate', syncRoute);
+    window.addEventListener('hashchange', syncRoute);
+    return () => {
+      window.removeEventListener('popstate', syncRoute);
+      window.removeEventListener('hashchange', syncRoute);
+    };
+  }, []);
+
+  const handleExitAdminRoute = useCallback(() => {
+    window.history.pushState({}, '', '/');
+    setIsAdminRoute(false);
+    setAdminOpen(false);
+  }, []);
 
   const allScores = useMemo<ScoreMetadata[]>(() => {
     return [...cloudScores, ...BUILTIN_DEMO_SCORES.map((d) => d.meta)];
@@ -406,6 +451,7 @@ export function App() {
       <HeaderBar
         brandName={stageConfig.brandName}
         siteIconUrl={stageConfig.siteIconUrl}
+        isAdminRoute={isAdminRoute}
         scores={allScores}
         activeScore={activeScore}
         activeTracks={activeTracks}
@@ -415,9 +461,11 @@ export function App() {
         onSelectScore={(id) => void loadScoreById(id, allScores)}
         onSelectTrack={(idx) => alphaTabRef.current?.selectTrack(idx)}
         onOpenAdmin={(initial = 'upload') => {
+          if (!isAdminRoute) return;
           setAdminTab(initial);
           setAdminOpen(true);
         }}
+        onExitAdminRoute={handleExitAdminRoute}
       />
 
       {/* Main Two-Column Performance Stage: Left Live2D Guitarist | Center Guitar Panel + Tab */}
@@ -426,12 +474,14 @@ export function App() {
         <div className="w-full lg:w-[330px] lg:shrink-0 xl:w-[365px]">
           <Live2DStage
             config={stageConfig}
+            isAdminRoute={isAdminRoute}
             telemetryRef={telemetryRef}
             hudSnapshot={hudSnapshot}
             onLocalConfigChange={(patch) =>
               setStageConfig((prev) => ({ ...prev, ...patch }))
             }
             onOpenAdminLive2D={() => {
+              if (!isAdminRoute) return;
               setAdminTab('live2d');
               setAdminOpen(true);
             }}
@@ -683,17 +733,19 @@ export function App() {
         </section>
       </main>
 
-      {/* Backend Admin Upload & Live2D Config Modal */}
-      <AdminStudioModal
-        isOpen={adminOpen}
-        initialTab={adminTab}
-        cloudScores={cloudScores}
-        stageConfig={stageConfig}
-        onClose={() => setAdminOpen(false)}
-        onScoresMutated={refreshCloudScores}
-        onStageConfigSaved={(next) => setStageConfig(next)}
-        onPlayScore={(id) => void loadScoreById(id, allScores)}
-      />
+      {/* Backend Admin Upload & Live2D Config Modal (only accessible on /Admin route) */}
+      {isAdminRoute && (
+        <AdminStudioModal
+          isOpen={adminOpen}
+          initialTab={adminTab}
+          cloudScores={cloudScores}
+          stageConfig={stageConfig}
+          onClose={() => setAdminOpen(false)}
+          onScoresMutated={refreshCloudScores}
+          onStageConfigSaved={(next) => setStageConfig(next)}
+          onPlayScore={(id) => void loadScoreById(id, allScores)}
+        />
+      )}
     </div>
   );
 }
