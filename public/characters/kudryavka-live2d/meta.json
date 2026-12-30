@@ -1,0 +1,112 @@
+{
+  "width": 770,
+  "height": 1344,
+  "scale": 0.7,
+  "headPivot": [
+    355.6,
+    330.4
+  ],
+  "footPivot": [
+    355.6,
+    1309.0
+  ],
+  "waistY": 686.0,
+  "capeStartY": 616.0,
+  "capeEndY": 1036.0,
+  "headRect": {
+    "x": 154.0,
+    "y": 14.0,
+    "w": 392,
+    "h": 354
+  },
+  "ribbonRect": {
+    "x": 98.0,
+    "y": 154.0,
+    "w": 115,
+    "h": 182
+  },
+  "ribbonPivot": [
+    193.2,
+    172.2
+  ],
+  "eyeLeft": {
+    "center": [
+      310.1,
+      252.7
+    ],
+    "rx": 25.2,
+    "ry": 21.7,
+    "irisRect": {
+      "x": 284.9,
+      "y": 226.1,
+      "w": 50,
+      "h": 53
+    }
+  },
+  "eyeRight": {
+    "center": [
+      401.1,
+      252.7
+    ],
+    "rx": 25.2,
+    "ry": 21.7,
+    "irisRect": {
+      "x": 375.9,
+      "y": 226.1,
+      "w": 50,
+      "h": 53
+    }
+  },
+  "mouthCenter": [
+    355.6,
+    305.2
+  ],
+  "cheekLeft": [
+    301.0,
+    285.6
+  ],
+  "cheekRight": [
+    406.0,
+    285.6
+  ],
+  "handRightRect": {
+    "x": 229.6,
+    "y": 613.2,
+    "w": 101,
+    "h": 85
+  },
+  "handRightPivot": [
+    246.4,
+    639.8
+  ],
+  "guitar": {
+    "soundhole": [
+      310.8,
+      659.4
+    ],
+    "bridgeTop": [
+      212.8,
+      674.8
+    ],
+    "bridgeBottom": [
+      235.2,
+      719.6
+    ],
+    "nutTop": [
+      632.8,
+      464.1
+    ],
+    "nutBottom": [
+      645.4,
+      488.6
+    ],
+    "neckJoin": [
+      351.4,
+      632.8
+    ],
+    "frettingHandRest": [
+      575.4,
+      519.4
+    ]
+  }
+}

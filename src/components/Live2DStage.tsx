@@ -10,6 +10,7 @@ import {
   Wand2,
 } from 'lucide-react';
 import { AnimeGuitaristRig } from './AnimeGuitaristRig';
+import { KudryavkaGuitaristRig } from './KudryavkaGuitaristRig';
 import { mountCubismModel, type CubismStageHandle } from '../lib/cubismLoader';
 import type {
   Live2DEngineMode,
@@ -255,11 +256,11 @@ export function Live2DStage({
                     type="button"
                     onClick={(e) => {
                       e.stopPropagation();
-                      onLocalConfigChange({ live2dMode: 'builtin' });
+                      onLocalConfigChange({ live2dMode: 'kudryavka' });
                     }}
                     className="rounded-lg bg-white/10 px-3 py-1.5 text-xs font-medium text-white hover:bg-white/20"
                   >
-                    切回内置吉他手
+                    切回库特公吉他手
                   </button>
                   {isAdminRoute && (
                     <button
@@ -277,8 +278,16 @@ export function Live2DStage({
               </div>
             )}
           </div>
-        ) : (
+        ) : config.live2dMode === 'builtin' ? (
           <AnimeGuitaristRig
+            telemetryRef={telemetryRef}
+            swayIntensity={config.swayIntensity}
+            eyeTracking={eyeTracking}
+            pointerRef={pointerRef}
+            winkTrigger={winkTrigger}
+          />
+        ) : (
+          <KudryavkaGuitaristRig
             telemetryRef={telemetryRef}
             swayIntensity={config.swayIntensity}
             eyeTracking={eyeTracking}
@@ -361,7 +370,7 @@ export function Live2DStage({
           <div className="grid grid-cols-2 gap-1.5 rounded-xl bg-white/5 p-1">
             <button
               type="button"
-              onClick={() => switchMode('builtin')}
+              onClick={() => switchMode('kudryavka')}
               className={`inline-flex items-center justify-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium transition ${
                 !isCubismMode
                   ? 'bg-gradient-to-r from-amber-500/25 to-sky-500/25 text-white shadow-inner ring-1 ring-white/15'
@@ -369,7 +378,7 @@ export function Live2DStage({
               }`}
             >
               <Sparkles className="h-3.5 w-3.5 text-amber-300" />
-              内置吉他手
+              库特公 2.5D
             </button>
             <button
               type="button"

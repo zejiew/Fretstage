@@ -34,7 +34,7 @@ export interface ScoreMetadata {
   source: 'cloud' | 'builtin';
 }
 
-export type Live2DEngineMode = 'builtin' | 'cubism';
+export type Live2DEngineMode = 'kudryavka' | 'builtin' | 'cubism';
 
 export type GuitarStyle = 'electric' | 'acoustic';
 
@@ -90,7 +90,7 @@ export const DEFAULT_STAGE_CONFIG: StageConfig = {
   siteIconUrl: '',
   showTransparentHand: true,
   handOpacity: 0.8,
-  live2dMode: 'builtin',
+  live2dMode: 'kudryavka',
   cubismModelUrl: '',
   cubismScale: 1.0,
   cubismOffsetX: 0,
@@ -100,7 +100,7 @@ export const DEFAULT_STAGE_CONFIG: StageConfig = {
   guitarStyle: 'electric',
   defaultScoreId: null,
   paramMapping: DEFAULT_PARAM_MAPPING,
-  characterName: '弦音 · Xianyin',
+  characterName: '库特公 · Kudryavka',
   stageSubtitle: 'LIVE GUITAR PERFORMANCE',
 };
 

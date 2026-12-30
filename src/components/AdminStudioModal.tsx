@@ -955,12 +955,13 @@ export function AdminStudioModal({
                     onChange={(e) =>
                       setDraftConfig((prev) => ({
                         ...prev,
-                        live2dMode: e.target.value as 'builtin' | 'cubism',
+                        live2dMode: e.target.value as 'kudryavka' | 'builtin' | 'cubism',
                       }))
                     }
                     className="w-full rounded-xl border border-white/12 bg-[#121826] px-3 py-2 text-sm text-white outline-none focus:border-sky-400"
                   >
-                    <option value="builtin">内置高响应 2.5D 吉他手（免外部模型）</option>
+                    <option value="kudryavka">库特公 · 2.5D 持吉他舞台（默认）</option>
+                    <option value="builtin">内置原创 2.5D 吉他手（弦音）</option>
                     <option value="cubism">自定义 Live2D Cubism 4 (.model3.json)</option>
                   </select>
                 </div>

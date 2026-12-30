@@ -216,7 +216,10 @@ function mergeStageConfig(raw: Partial<StageConfig> | null): StageConfig {
       typeof raw.handOpacity === 'number' && Number.isFinite(raw.handOpacity)
         ? Math.max(0.25, Math.min(1, raw.handOpacity))
         : DEFAULT_STAGE_CONFIG.handOpacity,
-    live2dMode: raw.live2dMode === 'cubism' ? 'cubism' : 'builtin',
+    live2dMode:
+      raw.live2dMode === 'cubism' || raw.live2dMode === 'builtin' || raw.live2dMode === 'kudryavka'
+        ? raw.live2dMode
+        : DEFAULT_STAGE_CONFIG.live2dMode,
     cubismModelUrl: sanitizeString(raw.cubismModelUrl, 512, ''),
     cubismScale:
       typeof raw.cubismScale === 'number' && Number.isFinite(raw.cubismScale)
