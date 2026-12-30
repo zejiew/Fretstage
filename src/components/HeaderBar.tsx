@@ -14,7 +14,7 @@ import {
 } from 'lucide-react';
 import type { ScoreMetadata, ScoreTrackSummary } from '../types/guitar';
 
-const GITHUB_REPO_URL = 'https://github.com/zejiew/Fretstage-';
+const GITHUB_REPO_URL = 'https://github.com/zejiew/Fretstage';
 const BLOG_URL = 'https://kudryavka.top';
 
 interface HeaderBarProps {
